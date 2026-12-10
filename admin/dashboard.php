@@ -1,30 +1,30 @@
 <?php
-require_once __DIR__ . '/../includes/paddle.php';
+require_once __DIR__ . '/../includes/polar.php';
 require_admin();
 $adminTitle = 'Dashboard';
 
 // Catch payments whose redirect or webhook never reached us.
-$justPaid = paddle_sync_pending();
+$justPaid = polar_sync_pending();
 if ($justPaid) {
-    flash($justPaid . ' Paddle payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
+    flash($justPaid . ' Polar payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
 }
 
-// Revenue and orders come from Paddle only (older Stripe test orders are left out).
+// Revenue and orders come from Polar and the earlier Paddle sales (older Stripe test orders are left out).
 
 $stats = db()->query("SELECT
     COUNT(*) AS total,
     SUM(status = 'paid') AS paid,
     COALESCE(SUM(CASE WHEN status = 'paid' THEN amount END), 0) AS revenue,
     COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= CURDATE() THEN amount END), 0) AS today
-    FROM orders WHERE payment_provider = 'paddle'")->fetch();
+    FROM orders WHERE payment_provider IN ('paddle', 'polar')")->fetch();
 $subs = (int) db()->query('SELECT COUNT(*) FROM subscribers')->fetchColumn();
-$recent = db()->query('SELECT o.*, r.name AS referrer_name FROM orders o LEFT JOIN referrers r ON r.id = o.referrer_id WHERE o.payment_provider = \'paddle\' ORDER BY o.id DESC LIMIT 8')->fetchAll();
+$recent = db()->query('SELECT o.*, r.name AS referrer_name FROM orders o LEFT JOIN referrers r ON r.id = o.referrer_id WHERE o.payment_provider IN (\'paddle\', \'polar\') ORDER BY o.id DESC LIMIT 8')->fetchAll();
 $sym = setting('currency_symbol');
 
 require __DIR__ . '/_top.php';
 ?>
-<?php if (PADDLE_API_KEY === '' || PADDLE_CLIENT_TOKEN === ''): ?>
-    <div class="alert warning">Paddle is not configured yet — customers cannot pay. <a href="payments.php">See how to add your Paddle keys</a>.</div>
+<?php if (POLAR_ACCESS_TOKEN === ''): ?>
+    <div class="alert warning">Polar is not configured yet — customers cannot pay. <a href="payments.php">See how to set up Polar</a>.</div>
 <?php endif; ?>
 <?php
 $noPdf = (int) db()->query("SELECT COUNT(*) FROM books WHERE is_active = 1 AND pdf_file = ''")->fetchColumn();

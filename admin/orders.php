@@ -1,20 +1,20 @@
 <?php
-require_once __DIR__ . '/../includes/paddle.php';
+require_once __DIR__ . '/../includes/polar.php';
 require_admin();
 
 if (!isset($_GET['export'])) {
-    $justPaid = paddle_sync_pending(isset($_GET['sync']) ? 100 : 20);
+    $justPaid = polar_sync_pending(isset($_GET['sync']) ? 100 : 20);
     if (isset($_GET['sync'])) {
-        flash($justPaid ? $justPaid . ' order' . ($justPaid === 1 ? '' : 's') . ' confirmed as paid by Paddle.' : 'Checked with Paddle — no new payments found.');
+        flash($justPaid ? $justPaid . ' order' . ($justPaid === 1 ? '' : 's') . ' confirmed as paid by Polar.' : 'Checked with Polar — no new payments found.');
         redirect('orders.php');
     }
     if ($justPaid) {
-        flash($justPaid . ' Paddle payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
+        flash($justPaid . ' Polar payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
     }
 }
 
 $status = $_GET['status'] ?? '';
-$provider = $_GET['provider'] ?? 'paddle';
+$provider = $_GET['provider'] ?? 'polar';
 $q = trim((string) ($_GET['q'] ?? ''));
 $ref = (string) ($_GET['ref'] ?? '');
 $where = [];
@@ -29,7 +29,7 @@ if ($q !== '') {
 }
 if ($provider !== 'all') {
     $where[] = 'o.payment_provider = ?';
-    $args[] = $provider === 'stripe' ? 'stripe' : 'paddle';
+    $args[] = in_array($provider, ['stripe', 'paddle'], true) ? $provider : 'polar';
 }
 if ($ref === 'direct') {
     $where[] = 'o.referrer_id IS NULL';
@@ -47,9 +47,9 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="orders-' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Order', 'Name', 'Email', 'Referred by', 'Type', 'Product', 'Amount', 'Currency', 'Status', 'Tax', 'Invoice', 'Provider', 'Paddle Transaction', 'Paddle Customer', 'Stripe PaymentIntent', 'Created', 'Paid', 'Downloads']);
+    fputcsv($out, ['Order', 'Name', 'Email', 'Referred by', 'Type', 'Product', 'Amount', 'Currency', 'Status', 'Tax', 'Invoice', 'Provider', 'Polar Order', 'Polar Checkout', 'Polar Customer', 'Stripe PaymentIntent', 'Created', 'Paid', 'Downloads']);
     foreach ($recent as $o) {
-        fputcsv($out, [$o['order_no'], $o['customer_name'], $o['customer_email'], $o['referrer_name'] ?? 'Direct', $o['order_type'], $o['product_name'], $o['amount'], $o['currency'], $o['status'], $o['tax_amount'], $o['invoice_number'], $o['payment_provider'], $o['paddle_transaction_id'], $o['paddle_customer_id'], $o['stripe_payment_intent'], $o['created_at'], $o['paid_at'], $o['download_count']]);
+        fputcsv($out, [$o['order_no'], $o['customer_name'], $o['customer_email'], $o['referrer_name'] ?? 'Direct', $o['order_type'], $o['product_name'], $o['amount'], $o['currency'], $o['status'], $o['tax_amount'], $o['invoice_number'], $o['payment_provider'], $o['polar_order_id'], $o['polar_checkout_id'], $o['polar_customer_id'], $o['stripe_payment_intent'], $o['created_at'], $o['paid_at'], $o['download_count']]);
     }
     exit;
 }
@@ -62,7 +62,7 @@ require __DIR__ . '/_top.php';
         <input name="q" value="<?= e($q) ?>" placeholder="Search order, invoice, name or email">
         <select name="status">
             <option value="">All statuses</option>
-            <?php foreach (['paid', 'pending', 'processing', 'failed', 'cancelled'] as $s): ?>
+            <?php foreach (['paid', 'pending', 'processing', 'failed', 'cancelled', 'refunded'] as $s): ?>
                 <option value="<?= $s ?>" <?= $status === $s ? 'selected' : '' ?>><?= ucfirst($s) ?></option>
             <?php endforeach; ?>
         </select>
@@ -74,12 +74,13 @@ require __DIR__ . '/_top.php';
             <?php endforeach; ?>
         </select>
         <select name="provider">
-            <option value="paddle" <?= $provider === 'paddle' ? 'selected' : '' ?>>Paddle orders</option>
+            <option value="polar" <?= $provider === 'polar' ? 'selected' : '' ?>>Polar orders</option>
+            <option value="paddle" <?= $provider === 'paddle' ? 'selected' : '' ?>>Old Paddle orders</option>
             <option value="stripe" <?= $provider === 'stripe' ? 'selected' : '' ?>>Old Stripe orders</option>
             <option value="all" <?= $provider === 'all' ? 'selected' : '' ?>>All providers</option>
         </select>
         <button class="btn btn-light">Filter</button>
-        <a class="btn btn-light" href="?sync=1">↻ Sync with Paddle</a>
+        <a class="btn btn-light" href="?sync=1">↻ Sync with Polar</a>
         <a class="btn btn-light" href="?<?= e(http_build_query(['q' => $q, 'status' => $status, 'ref' => $ref, 'provider' => $provider, 'export' => 'csv'])) ?>">Export CSV</a>
     </form>
     <p class="muted"><small>“Pending” orders are checkouts that were started but not paid.</small></p>

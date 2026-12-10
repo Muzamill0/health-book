@@ -515,7 +515,7 @@ function referral_daily_stats(string $from, string $to, ?int $referrerId = null,
 
     $stmt = db()->prepare("SELECT DATE(o.paid_at) AS day, COUNT(*) AS orders, SUM(o.amount) AS revenue
         FROM orders o JOIN referrers r ON r.id = o.referrer_id
-        WHERE o.status = 'paid' AND o.payment_provider = 'paddle'
+        WHERE o.status = 'paid' AND o.payment_provider IN ('paddle', 'polar')
           AND o.paid_at >= ? AND o.paid_at < DATE_ADD(?, INTERVAL 1 DAY)$where
         GROUP BY DATE(o.paid_at)");
     $stmt->execute(array_merge([$from, $to], $params));
@@ -657,7 +657,7 @@ function partner_orders(int $partnerId, string $from, string $to, ?int $referrer
 {
     $sql = "SELECT o.order_no, o.customer_name, o.customer_email, o.product_name, o.amount, o.currency, o.paid_at, r.name AS link_name
         FROM orders o JOIN referrers r ON r.id = o.referrer_id
-        WHERE r.partner_id = ? AND o.status = 'paid' AND o.payment_provider = 'paddle'
+        WHERE r.partner_id = ? AND o.status = 'paid' AND o.payment_provider IN ('paddle', 'polar')
           AND o.paid_at >= ? AND o.paid_at < DATE_ADD(?, INTERVAL 1 DAY)";
     $params = [$partnerId, $from, $to];
     if ($referrerId !== null) {
@@ -674,7 +674,7 @@ function partner_links(int $partnerId): array
 {
     $stmt = db()->prepare("SELECT r.id, r.name, r.code, r.is_active, r.clicks, COUNT(o.id) AS orders
         FROM referrers r
-        LEFT JOIN orders o ON o.referrer_id = r.id AND o.status = 'paid' AND o.payment_provider = 'paddle'
+        LEFT JOIN orders o ON o.referrer_id = r.id AND o.status = 'paid' AND o.payment_provider IN ('paddle', 'polar')
         WHERE r.partner_id = ?
         GROUP BY r.id
         ORDER BY r.name");

@@ -23,7 +23,7 @@ $rows = db()->query("SELECT p.*,
         (SELECT COUNT(*) FROM referrers r WHERE r.partner_id = p.id) AS links,
         (SELECT COALESCE(SUM(r.clicks), 0) FROM referrers r WHERE r.partner_id = p.id) AS clicks,
         (SELECT COUNT(*) FROM orders o JOIN referrers r ON r.id = o.referrer_id
-          WHERE r.partner_id = p.id AND o.status = 'paid' AND o.payment_provider = 'paddle') AS orders
+          WHERE r.partner_id = p.id AND o.status = 'paid' AND o.payment_provider IN ('paddle', 'polar')) AS orders
     FROM partners p ORDER BY p.name")->fetchAll();
 
 $adminTitle = 'Partner Users';

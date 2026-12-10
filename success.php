@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/paddle.php';
+require_once __DIR__ . '/includes/polar.php';
 
 $stmt = db()->prepare('SELECT * FROM orders WHERE order_no = ?');
 $stmt->execute([(string) ($_GET['order'] ?? '')]);
@@ -9,14 +9,10 @@ if (!$order || !hash_equals($order['access_token'], (string) ($_GET['t'] ?? ''))
 }
 
 $error = '';
-if ($order && $order['status'] !== 'paid' && $order['paddle_transaction_id']) {
+if ($order && $order['status'] !== 'paid' && $order['polar_checkout_id']) {
     try {
-        // Always confirm with Paddle; never trust the redirect alone.
-        $txn = paddle_request('GET', 'transactions/' . $order['paddle_transaction_id']);
-        $order = sync_order_from_transaction($txn) ?? $order;
-        if ($order['status'] !== 'paid' && in_array($txn['status'] ?? '', ['draft', 'ready', 'billed'], true)) {
-            $order['status'] = 'processing'; // Paddle can take a few seconds to settle after checkout
-        }
+        // Always confirm with Polar; never trust the redirect alone. Shows 'processing' until Polar has settled the payment.
+        $order = polar_sync_order($order);
     } catch (Throwable $ex) {
         $error = 'We could not confirm your payment yet. Please refresh this page in a moment.';
     }
@@ -52,7 +48,7 @@ require __DIR__ . '/includes/header.php';
                 <div><strong>Amount:</strong> <?= e(setting('currency_symbol')) . number_format((float) $order['amount'], 2) ?> <?= e(strtoupper($order['currency'])) ?><?= (float) $order['tax_amount'] > 0 ? ' (incl. ' . e(setting('currency_symbol')) . number_format((float) $order['tax_amount'], 2) . ' tax)' : '' ?></div>
                 <div><strong>Email:</strong> <?= e($order['customer_email']) ?></div>
             </div>
-            <?php if ($order['paddle_transaction_id']): ?>
+            <?php if ($order['polar_order_id']): ?>
                 <div class="invoice-actions" style="margin:0 0 1.5rem">
                     <a class="btn btn-light" href="<?= e(url('invoice.php?order=' . urlencode($order['order_no']) . '&t=' . $order['access_token'])) ?>" target="_blank" rel="noopener">📄 Download invoice (PDF)</a>
                 </div>
@@ -111,6 +107,9 @@ require __DIR__ . '/includes/header.php';
             <h1>Payment processing…</h1>
             <p class="muted">Your payment is being confirmed. This page will refresh automatically.</p>
             <script>setTimeout(function () { location.reload(); }, 4000);</script>
+        <?php elseif ($order['status'] === 'refunded'): ?>
+            <h1>Order refunded</h1>
+            <p class="muted">This order was refunded, so its downloads are no longer available. Questions? Contact <a href="mailto:<?= e(setting('contact_email')) ?>"><?= e(setting('contact_email')) ?></a>.</p>
         <?php else: ?>
             <h1>Payment not completed</h1>
             <p class="muted"><?= e($error ?: 'Your payment was not completed and you have not been charged.') ?></p>

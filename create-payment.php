@@ -2,13 +2,14 @@
 /**
  * Called by assets/js/checkout.js when the buyer clicks "Continue to payment".
  *  1. Prices the session cart (bundle or selected books) on the server.
- *  2. Finds or creates the Paddle customer for the buyer's email.
- *  3. Creates a Paddle transaction with one line per book (or one line for the bundle).
- *  4. Returns the transaction id so Paddle.js can open the inline checkout for it.
+ *  2. Saves a pending order with the books bought.
+ *  3. Creates a Polar checkout for a product named after what is bought (the book title, the bundle name or
+ *     the list of books), so Polar's payment page shows it, priced at the cart total (ad-hoc price).
+ *  4. Returns the checkout URL; the buyer pays on Polar's page and comes back to success.php.
  * Books sell at their own price; the bundle (books and price set by the admin) is the only discount.
- * Prices always come from the database, never from the browser. Paddle adds tax where required.
+ * Prices always come from the database, never from the browser. Polar adds tax where required.
  */
-require_once __DIR__ . '/includes/paddle.php';
+require_once __DIR__ . '/includes/polar.php';
 header('Content-Type: application/json');
 
 function fail(string $msg, int $code = 400): never
@@ -18,12 +19,9 @@ function fail(string $msg, int $code = 400): never
     exit;
 }
 
-function respond(array $order, string $transactionId): never
+function respond(string $checkoutUrl): never
 {
-    echo json_encode([
-        'transactionId' => $transactionId,
-        'successUrl'    => url('success.php?order=' . urlencode($order['order_no']) . '&t=' . $order['access_token']),
-    ]);
+    echo json_encode(['checkoutUrl' => $checkoutUrl]);
     exit;
 }
 
@@ -32,6 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 if (!hash_equals(csrf_token(), (string) ($_POST['csrf'] ?? ''))) {
     fail('Your session expired. Please refresh the page.');
+}
+if (POLAR_ACCESS_TOKEN === '') {
+    fail('Payments are not configured yet. Please try again later.', 503);
 }
 
 $name = trim((string) ($_POST['name'] ?? ''));
@@ -56,40 +57,42 @@ if ((int) ($_POST['expected'] ?? -1) !== $totalMinor) {
     fail('Your cart or prices changed. Please refresh the page to see the latest total.');
 }
 
-// Identifies this exact purchase so a retry (e.g. after a declined card) can reuse the same transaction.
-$signature = hash('sha256', json_encode([$email, $cart['type'], array_column($cart['items'], 'id'), $totalMinor, $currency]));
+// Identifies this exact purchase so a retry (e.g. after going back from the payment page) can reuse the same checkout.
+$signature = hash('sha256', json_encode([$email, $name, $cart['type'], array_column($cart['items'], 'id'), $totalMinor, $currency]));
 
 try {
     if (!empty($_SESSION['checkout_order'])) {
         $stmt = db()->prepare("SELECT * FROM orders WHERE id = ? AND status IN ('pending', 'failed')");
         $stmt->execute([$_SESSION['checkout_order']]);
         $previous = $stmt->fetch();
-        if ($previous && $previous['paddle_transaction_id']) {
-            if (($_SESSION['checkout_signature'] ?? '') === $signature) {
-                $txn = paddle_request('GET', 'transactions/' . $previous['paddle_transaction_id']);
-                if (in_array($txn['status'] ?? '', ['draft', 'ready'], true)) {
-                    respond($previous, $txn['id']);
-                }
+        if ($previous && $previous['polar_checkout_id']) {
+            $previousCheckout = polar_request('GET', 'checkouts/' . rawurlencode($previous['polar_checkout_id']));
+            $state = $previousCheckout['status'] ?? '';
+            if ($state === 'open' && ($_SESSION['checkout_signature'] ?? '') === $signature && !empty($previousCheckout['url'])) {
+                respond($previousCheckout['url']);
             }
-            paddle_cancel_transaction($previous);
+            // A checkout the buyer already paid (or is paying) is left for the webhook; anything else is abandoned.
+            if (!in_array($state, ['confirmed', 'succeeded'], true)) {
+                db()->prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status <> 'paid'")->execute([$previous['id']]);
+            }
         }
         unset($_SESSION['checkout_order'], $_SESSION['checkout_signature']);
     }
 
-    $customer = paddle_find_or_create_customer($email, $name);
     $referrer = current_referrer();
-
     $orderNo = 'HB-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
     $token = bin2hex(random_bytes(24));
-    $customData = ['order_no' => $orderNo, 'order_type' => $cart['type'], 'books' => (string) $cart['count']]
-        + ($referrer ? ['referrer' => $referrer['name'], 'referrer_code' => $referrer['code']] : []);
+    // Polar metadata values must be short strings.
+    $metadata = ['order_no' => $orderNo, 'order_type' => $cart['type'], 'books' => (string) $cart['count'],
+                 'items' => mb_substr(implode(', ', array_column($cart['items'], 'title')), 0, 500)]
+        + ($referrer ? ['referrer' => mb_substr($referrer['name'], 0, 100), 'referrer_code' => $referrer['code']] : []);
 
     db()->beginTransaction();
     db()->prepare('INSERT INTO orders (order_no, access_token, customer_name, customer_email, referrer_id, product_name, order_type,
-                   subtotal, discount_amount, amount, currency, payment_provider, paddle_customer_id)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                   subtotal, discount_amount, amount, currency, payment_provider)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         ->execute([$orderNo, $token, $name, $email, $referrer['id'] ?? null, $cart['name'], $cart['type'],
-                   $cart['subtotal'], $cart['discount'], $cart['total'], $currency, 'paddle', $customer['id']]);
+                   $cart['subtotal'], $cart['discount'], $cart['total'], $currency, 'polar']);
     $orderId = (int) db()->lastInsertId();
     // Record the books bought (for a bundle: the bundle's books right now), so later bundle changes don't affect this order.
     $item = db()->prepare('INSERT INTO order_items (order_id, book_id, title, unit_price) VALUES (?,?,?,?)');
@@ -98,48 +101,53 @@ try {
     }
     db()->commit();
 
-    // Non-catalog items: prices come from our database, so nothing has to be set up in the Paddle catalog.
-    $line = fn (string $title, string $description, int $amount) => [
-        'quantity' => 1,
-        'price'    => [
-            'description' => mb_substr($title, 0, 200),
-            'name'        => mb_substr($title, 0, 150),
-            'unit_price'  => ['amount' => (string) $amount, 'currency_code' => strtoupper($currency)],
-            'product'     => [
-                'name'         => mb_substr($title, 0, 200),
-                'description'  => mb_substr($description, 0, 500),
-                'tax_category' => PADDLE_TAX_CATEGORY,
-            ],
-        ],
-    ];
+    // What Polar's payment page and receipt show as the product.
+    $titles = array_column($cart['items'], 'title');
     if ($cart['type'] === 'bundle') {
-        $items = [$line($cart['name'], implode(', ', array_column($cart['items'], 'title')), $totalMinor)];
+        $productName = setting('bundle_name');
+        $productDescription = count($titles) . ' cookbooks + bonuses (PDF download): ' . implode(', ', $titles);
+    } elseif (count($titles) === 1) {
+        $productName = $titles[0];
+        $productDescription = 'Cookbook (PDF download)';
     } else {
-        $items = array_map(fn ($b) => $line($b['title'] . ' (cookbook PDF)', (string) $b['description'], to_minor_units((float) $b['price'], $currency)), $cart['items']);
+        $productName = count($titles) . ' cookbooks: ' . implode(', ', $titles);
+        $productDescription = count($titles) . ' cookbooks (PDF download): ' . implode(', ', $titles);
     }
-
-    $txn = paddle_request('POST', 'transactions', [
-        'items'           => $items,
-        'customer_id'     => $customer['id'],
-        'currency_code'   => strtoupper($currency),
-        'collection_mode' => 'automatic',
-        'custom_data'     => $customData,
+    $createCheckout = fn (string $productId) => polar_request('POST', 'checkouts/', [
+        'products'             => [$productId],
+        // The price comes from our cart, not from the product in Polar.
+        'prices'               => [$productId => [['amount_type' => 'fixed', 'price_amount' => $totalMinor, 'price_currency' => $currency]]],
+        'customer_email'       => $email,
+        'customer_name'        => $name,
+        'metadata'             => $metadata,
+        'allow_discount_codes' => false,
+        'success_url'          => url('success.php?order=' . urlencode($orderNo) . '&t=' . $token),
+        'return_url'           => url('checkout.php'),
     ]);
-    if (empty($txn['id'])) {
-        throw new RuntimeException('Paddle did not return a transaction.');
+    try {
+        $checkout = $createCheckout(polar_product_for($productName, $productDescription, $totalMinor, $currency));
+    } catch (RuntimeException $ex) {
+        if (!preg_match('/product|price/i', $ex->getMessage())) {
+            throw $ex;
+        }
+        // The remembered product may have been archived or deleted in Polar: make a new one and try once more.
+        $checkout = $createCheckout(polar_product_for($productName, $productDescription, $totalMinor, $currency, true));
+    }
+    if (empty($checkout['id']) || empty($checkout['url'])) {
+        throw new RuntimeException('Polar did not return a checkout.');
     }
 
-    db()->prepare('UPDATE orders SET paddle_transaction_id = ? WHERE id = ?')->execute([$txn['id'], $orderId]);
+    db()->prepare('UPDATE orders SET polar_checkout_id = ? WHERE id = ?')->execute([$checkout['id'], $orderId]);
 
     $_SESSION['checkout_order'] = $orderId;
     $_SESSION['checkout_signature'] = $signature;
-    respond(['order_no' => $orderNo, 'access_token' => $token], $txn['id']);
+    respond($checkout['url']);
 } catch (Throwable $ex) {
     if (db()->inTransaction()) {
         db()->rollBack();
     }
-    // Paddle refused the transaction: drop the order we just saved so no empty pending order is left behind.
-    if (!empty($orderId) && empty($txn['id'])) {
+    // Polar refused the checkout: drop the order we just saved so no empty pending order is left behind.
+    if (!empty($orderId) && empty($checkout['id'])) {
         db()->prepare('DELETE FROM order_items WHERE order_id = ?')->execute([$orderId]);
         db()->prepare('DELETE FROM orders WHERE id = ?')->execute([$orderId]);
     }

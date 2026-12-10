@@ -52,7 +52,7 @@ td.actions form { margin: 0; }
 .badge-paid { background: #dcf3e4; color: #1f7a45; }
 .badge-pending, .badge-processing { background: #fff1d6; color: #8a5a00; }
 .badge-ref { background: #e8eef6; color: #1d3557; }
-.badge-failed, .badge-cancelled { background: #fde8e6; color: #b42318; }
+.badge-failed, .badge-cancelled, .badge-refunded { background: #fde8e6; color: #b42318; }
 
 .form .form-row { margin-bottom: 18px; }
 .form label { display: block; font-weight: 600; font-size: .88rem; margin-bottom: 6px; }
