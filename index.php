@@ -40,7 +40,6 @@ foreach ($gallery as $g) {
 // Auto-sliding image carousel (assets/js/main.js); shown beside the text on desktop, under the heading on mobile.
 $renderSlider = function (string $class) use ($slides, $off) { ?>
     <div class="<?= e($class) ?> hero-slider" data-slider>
-        <?php if ($off): ?><span class="sale-badge">-<?= $off ?>%</span><?php endif; ?>
         <div class="hero-slider__track">
             <?php foreach ($slides as $i => $sl): ?>
                 <img class="hero-slider__slide" src="<?= e($sl['src']) ?>" alt="<?= e($sl['alt']) ?>" <?= $i ? 'loading="lazy"' : '' ?>>
