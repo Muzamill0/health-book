@@ -90,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     stripe_payment_intent VARCHAR(100) DEFAULT NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     paid_at DATETIME DEFAULT NULL,
+                    receipt_sent_at DATETIME DEFAULT NULL,
                     download_count INT NOT NULL DEFAULT 0,
                     INDEX (stripe_payment_intent),
                     INDEX (stripe_invoice_id),

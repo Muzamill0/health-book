@@ -23,6 +23,9 @@ $sym = setting('currency_symbol');
 
 require __DIR__ . '/_top.php';
 ?>
+<?php if (!mail_configured()): ?>
+    <div class="alert warning">Email is not configured — buyers won’t be emailed their download link. Add the <code>MAIL_*</code> settings (Hostinger SMTP) to the .env file.</div>
+<?php endif; ?>
 <?php if (POLAR_ACCESS_TOKEN === ''): ?>
     <div class="alert warning">Polar is not configured yet — customers cannot pay. <a href="payments.php">See how to set up Polar</a>.</div>
 <?php endif; ?>

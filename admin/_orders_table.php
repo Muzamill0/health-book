@@ -21,7 +21,10 @@
                 <?php if ((float) ($o['discount_amount'] ?? 0) > 0 && ($o['order_type'] ?? '') === 'books'): ?><br><small class="muted">−<?= number_format((float) $o['discount_amount'], 2) ?> discount</small><?php endif; ?>
             </td>
             <td><?= number_format((float) $o['amount'], 2) ?> <?= e(strtoupper($o['currency'])) ?></td>
-            <td><span class="badge badge-<?= e($o['status']) ?>"><?= e(ucfirst($o['status'])) ?></span><?php if ($o['status'] === 'paid'): ?><br><small class="muted">⬇ <?= (int) $o['download_count'] ?> download<?= (int) $o['download_count'] === 1 ? '' : 's' ?></small><?php endif; ?></td>
+            <td><span class="badge badge-<?= e($o['status']) ?>"><?= e(ucfirst($o['status'])) ?></span><?php if ($o['status'] === 'paid'): ?><br><small class="muted">⬇ <?= (int) $o['download_count'] ?> download<?= (int) $o['download_count'] === 1 ? '' : 's' ?></small>
+                <br><small class="muted" title="<?= $o['receipt_sent_at'] ? e('Emailed ' . date('M j, Y H:i', strtotime($o['receipt_sent_at']))) : 'The download-link email has not been sent' ?>"><?= $o['receipt_sent_at'] ? '✉ Emailed' : '✉ Not emailed' ?></small>
+                <form method="post" action="orders.php" style="display:inline" onsubmit="return confirm('Email the download link to <?= e($o['customer_email']) ?>?')"><?= csrf_field() ?><input type="hidden" name="action" value="resend_email"><input type="hidden" name="id" value="<?= (int) $o['id'] ?>"><button class="link-btn" style="font-size:.8rem"><?= $o['receipt_sent_at'] ? 'Resend' : 'Send' ?></button></form>
+                <?php endif; ?></td>
             <td>
                 <?php if ($o['invoice_number']): ?><strong><?= e($o['invoice_number']) ?></strong><br><?php endif; ?>
                 <?php if ($o['invoice_pdf']): ?><a href="<?= e($o['invoice_pdf']) ?>" target="_blank" rel="noopener"><small>PDF</small></a><?php endif; ?>

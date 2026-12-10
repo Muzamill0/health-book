@@ -2,6 +2,17 @@
 require_once __DIR__ . '/../includes/polar.php';
 require_admin();
 
+// Resend a paid order's confirmation email (download link) to the buyer.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'resend_email') {
+    csrf_check();
+    $stmt = db()->prepare('SELECT * FROM orders WHERE id = ?');
+    $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+    $order = $stmt->fetch();
+    $error = $order ? send_order_email($order, true) : 'Order not found.';
+    flash($error === null ? 'Email sent to ' . $order['customer_email'] . '.' : 'Email not sent: ' . $error, $error === null ? 'success' : 'error');
+    redirect('orders.php?' . http_build_query(array_filter(['q' => $order['order_no'] ?? '', 'provider' => 'all'])));
+}
+
 if (!isset($_GET['export'])) {
     $justPaid = polar_sync_pending(isset($_GET['sync']) ? 100 : 20);
     if (isset($_GET['sync'])) {

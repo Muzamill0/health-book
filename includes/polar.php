@@ -7,6 +7,7 @@
  * as that product's ad-hoc price when the checkout is created, so books and prices are never set up in Polar.
  */
 require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/mailer.php';
 
 function polar_api_base(): string
 {
@@ -228,7 +229,14 @@ function sync_order_from_polar_order(array $polarOrder): ?array
             $updates['invoice_number'] = $polarOrder['invoice_number'];
         }
     }
-    return polar_update_order($order, $updates);
+    $order = polar_update_order($order, $updates);
+    if ($order['status'] === 'paid' && empty($order['receipt_sent_at'])) {
+        // Email the buyer their download link (once per order; a failure is logged and retried on the next sync).
+        if (send_order_email($order) === null) {
+            $order['receipt_sent_at'] = date('Y-m-d H:i:s');
+        }
+    }
+    return $order;
 }
 
 /**

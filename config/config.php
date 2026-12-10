@@ -41,5 +41,15 @@ define('POLAR_ENV', env('POLAR_ENV', 'sandbox') === 'production' ? 'production' 
 define('POLAR_ACCESS_TOKEN', env('POLAR_ACCESS_TOKEN'));
 define('POLAR_WEBHOOK_SECRET', env('POLAR_WEBHOOK_SECRET'));
 
+// Outgoing email (order confirmation with the download link), sent over SMTP — e.g. Hostinger:
+// MAIL_HOST=smtp.hostinger.com, MAIL_PORT=465, MAIL_ENCRYPTION=ssl. Leave MAIL_HOST empty to send no email.
+define('MAIL_HOST', env('MAIL_HOST'));
+define('MAIL_PORT', (int) env('MAIL_PORT', '465'));
+define('MAIL_ENCRYPTION', strtolower(env('MAIL_ENCRYPTION', 'ssl'))); // ssl (port 465), tls (port 587) or none
+define('MAIL_USERNAME', env('MAIL_USERNAME'));
+define('MAIL_PASSWORD', env('MAIL_PASSWORD'));
+define('MAIL_FROM_ADDRESS', env('MAIL_FROM_ADDRESS') !== '' ? env('MAIL_FROM_ADDRESS') : env('MAIL_USERNAME'));
+define('MAIL_FROM_NAME', env('MAIL_FROM_NAME'));
+
 define('UPLOAD_DIR', __DIR__ . '/../uploads');
 define('UPLOAD_URL', BASE_URL . '/uploads');
