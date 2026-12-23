@@ -1,24 +1,24 @@
 <?php
-require_once __DIR__ . '/../includes/polar.php';
+require_once __DIR__ . '/../includes/payments.php';
 require_admin();
 $adminTitle = 'Dashboard';
 
 // Catch payments whose redirect or webhook never reached us.
-$justPaid = polar_sync_pending();
+$justPaid = sync_pending_orders();
 if ($justPaid) {
-    flash($justPaid . ' Polar payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
+    flash($justPaid . ' payment' . ($justPaid === 1 ? '' : 's') . ' confirmed and marked as paid.');
 }
 
-// Revenue and orders come from Polar and the earlier Paddle sales (older Stripe test orders are left out).
+// Revenue and orders come from Paddle, Polar and Gumroad (older Stripe test orders are left out).
 
 $stats = db()->query("SELECT
     COUNT(*) AS total,
     SUM(status = 'paid') AS paid,
     COALESCE(SUM(CASE WHEN status = 'paid' THEN amount END), 0) AS revenue,
     COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= CURDATE() THEN amount END), 0) AS today
-    FROM orders WHERE payment_provider IN ('paddle', 'polar')")->fetch();
+    FROM orders WHERE payment_provider IN ('paddle', 'polar', 'gumroad')")->fetch();
 $subs = (int) db()->query('SELECT COUNT(*) FROM subscribers')->fetchColumn();
-$recent = db()->query('SELECT o.*, r.name AS referrer_name FROM orders o LEFT JOIN referrers r ON r.id = o.referrer_id WHERE o.payment_provider IN (\'paddle\', \'polar\') ORDER BY o.id DESC LIMIT 8')->fetchAll();
+$recent = db()->query('SELECT o.*, r.name AS referrer_name FROM orders o LEFT JOIN referrers r ON r.id = o.referrer_id WHERE o.payment_provider IN (\'paddle\', \'polar\', \'gumroad\') ORDER BY o.id DESC LIMIT 8')->fetchAll();
 $sym = setting('currency_symbol');
 
 require __DIR__ . '/_top.php';
@@ -26,8 +26,8 @@ require __DIR__ . '/_top.php';
 <?php if (!mail_configured()): ?>
     <div class="alert warning">Email is not configured — buyers won’t be emailed their download link. Add the <code>MAIL_*</code> settings (Hostinger SMTP) to the .env file.</div>
 <?php endif; ?>
-<?php if (POLAR_ACCESS_TOKEN === ''): ?>
-    <div class="alert warning">Polar is not configured yet — customers cannot pay. <a href="payments.php">See how to set up Polar</a>.</div>
+<?php if (!gateway_ready(active_gateway())): ?>
+    <div class="alert warning"><?= e(gateway_name(active_gateway())) ?> (the active payment gateway) is not configured yet — customers cannot pay. <a href="payments.php">See how to set it up</a>.</div>
 <?php endif; ?>
 <?php
 $noPdf = (int) db()->query("SELECT COUNT(*) FROM books WHERE is_active = 1 AND pdf_file = ''")->fetchColumn();

@@ -36,10 +36,26 @@ define('DB_PASS', env('DB_PASS'));
 // Public base URL without trailing slash, e.g. https://example.com
 define('BASE_URL', rtrim(env('APP_URL', 'http://localhost:8888/health-book'), '/'));
 
-// Polar (https://polar.sh → Settings → Developers / Webhooks). The product ID is set in Admin → Payments.
+// Payment gateways. The one buyers use is chosen in Admin → Payments; webhooks of all three stay active,
+// so orders made through a gateway keep syncing after you switch to another.
+
+// Paddle Billing (https://vendors.paddle.com → Developer tools → Authentication)
+define('PADDLE_ENV', env('PADDLE_ENV', 'sandbox') === 'production' ? 'production' : 'sandbox');
+define('PADDLE_API_KEY', env('PADDLE_API_KEY'));
+define('PADDLE_CLIENT_TOKEN', env('PADDLE_CLIENT_TOKEN'));
+define('PADDLE_WEBHOOK_SECRET', env('PADDLE_WEBHOOK_SECRET'));
+define('PADDLE_TAX_CATEGORY', env('PADDLE_TAX_CATEGORY', 'standard'));
+
+// Polar (https://polar.sh → Settings → Developers / Webhooks)
 define('POLAR_ENV', env('POLAR_ENV', 'sandbox') === 'production' ? 'production' : 'sandbox');
 define('POLAR_ACCESS_TOKEN', env('POLAR_ACCESS_TOKEN'));
 define('POLAR_WEBHOOK_SECRET', env('POLAR_WEBHOOK_SECRET'));
+
+// Gumroad (https://gumroad.com/settings/advanced): access token of your OAuth application, and the Ping signing secret.
+define('GUMROAD_ACCESS_TOKEN', env('GUMROAD_ACCESS_TOKEN'));
+define('GUMROAD_PING_SECRET', env('GUMROAD_PING_SECRET'));
+// true only while testing: accept Gumroad test purchases (buying your own product, no charge) as paid.
+define('GUMROAD_ACCEPT_TEST', strtolower(env('GUMROAD_ACCEPT_TEST', 'false')) === 'true');
 
 // Outgoing email (order confirmation with the download link), sent over SMTP — e.g. Hostinger:
 // MAIL_HOST=smtp.hostinger.com, MAIL_PORT=465, MAIL_ENCRYPTION=ssl. Leave MAIL_HOST empty to send no email.

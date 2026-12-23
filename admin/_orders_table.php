@@ -11,7 +11,10 @@
             <td><strong><?= e($o['order_no']) ?></strong></td>
             <td>
                 <?= e($o['customer_name']) ?><br><small class="muted"><?= e($o['customer_email']) ?></small>
-                <?php if ($o['polar_order_id'] && ($polarLink = polar_order_dashboard_url($o['polar_order_id']))): ?><br><a href="<?= e($polarLink) ?>" target="_blank" rel="noopener"><small>Polar ↗</small></a>
+                <br><small class="muted"><?= e(ucfirst($o['payment_provider'])) ?></small>
+                <?php if ($o['paddle_transaction_id']): ?> <a href="<?= e(paddle_dashboard_url('transaction', $o['paddle_transaction_id'])) ?>" target="_blank" rel="noopener"><small>↗</small></a>
+                <?php elseif ($o['polar_order_id'] && ($polarLink = polar_order_dashboard_url($o['polar_order_id']))): ?> <a href="<?= e($polarLink) ?>" target="_blank" rel="noopener"><small>↗</small></a>
+                <?php elseif (!empty($o['gumroad_sale_id'])): ?> <small class="muted" title="Gumroad sale <?= e($o['gumroad_sale_id']) ?>">· sale <?= e(mb_substr($o['gumroad_sale_id'], 0, 8)) ?>…</small>
                 <?php elseif ($o['stripe_customer_id']): ?><br><a href="https://dashboard.stripe.com/customers/<?= e($o['stripe_customer_id']) ?>" target="_blank" rel="noopener"><small>Stripe customer ↗</small></a><?php endif; ?>
             </td>
             <td><?php if (!empty($o['referrer_name'])): ?><span class="badge badge-ref">🔗 <?= e($o['referrer_name']) ?></span><?php else: ?><small class="muted">Direct</small><?php endif; ?></td>

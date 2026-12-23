@@ -3,7 +3,7 @@
  * The private Polar products the site has created, one per name buyers saw at checkout
  * (a book title, the bundle name, or a list of books). Read-only: they are created automatically.
  */
-require_once __DIR__ . '/../includes/polar.php';
+require_once __DIR__ . '/../includes/payments.php';
 require_admin();
 
 $env = ($_GET['env'] ?? POLAR_ENV) === 'production' ? 'production' : 'sandbox';

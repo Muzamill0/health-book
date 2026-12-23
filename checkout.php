@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/functions.php';
+require_once __DIR__ . '/includes/payments.php';
 
 // Cart shortcuts used by buttons and shareable links: ?bundle=1, ?add=ID (?ref= is kept via referral_capture).
 if (isset($_GET['bundle']) || isset($_GET['add'])) {
@@ -26,7 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $summary = cart_summary();
 $currency = strtolower(setting('currency', 'usd'));
-$paymentsReady = POLAR_ACCESS_TOKEN !== '';
+$gateway = active_gateway();
+$paymentsReady = gateway_ready($gateway);
+$gatewayName = gateway_name($gateway);
 $isEmpty = $summary['type'] === 'empty';
 $amountMinor = to_minor_units($summary['total'], $currency);
 
@@ -35,11 +37,17 @@ $hideNewsletter = true;
 $extraScripts = '';
 if ($paymentsReady && !$isEmpty) {
     $config = [
+        'gateway'     => $gateway,
         'amount'      => $amountMinor,
         'createUrl'   => url('create-payment.php'),
         'csrf'        => csrf_token(),
     ];
-    $extraScripts = '<script>window.CHECKOUT = ' . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>'
+    if ($gateway === 'paddle') {
+        $config['clientToken'] = PADDLE_CLIENT_TOKEN;
+        $config['sandbox'] = PADDLE_ENV !== 'production';
+        $extraScripts = '<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>';
+    }
+    $extraScripts .= '<script>window.CHECKOUT = ' . json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP) . ';</script>'
         . '<script src="' . e(asset('assets/js/checkout.js')) . '"></script>';
 }
 $showItems = $summary['type'] === 'bundle' ? array_slice($summary['items'], 0, 4) : $summary['items'];
@@ -67,7 +75,7 @@ require __DIR__ . '/includes/header.php';
         <div class="checkout__grid">
             <div class="card checkout__form">
                 <?php if (!$paymentsReady): ?>
-                    <div class="notice"><strong>Payments are not configured yet.</strong> Add your Polar keys to the .env file.</div>
+                    <div class="notice"><strong>Payments are not configured yet.</strong> Add the <?= e($gatewayName) ?> keys to the .env file (see Admin → Payments).</div>
                 <?php endif; ?>
 
                 <form id="checkout-form" novalidate>
@@ -94,11 +102,23 @@ require __DIR__ . '/includes/header.php';
                     </button>
                 </form>
 
+                <div class="paddle-step" id="paddle-step" hidden>
+                    <div class="paddle-step__head">
+                        <h2>Payment</h2>
+                        <button type="button" class="link-btn" id="edit-details">Edit details</button>
+                    </div>
+                    <p class="muted paddle-step__who" id="paddle-who"></p>
+                    <div class="hb-paddle-checkout" id="paddle-checkout"></div>
+                </div>
                 <p class="pay-error" id="pay-error" role="alert"></p>
                 <div class="secure-row">
-                    <span>🔒 Secure checkout</span><span>💳 Payments by Polar</span><span>⚡ Instant PDF download</span>
+                    <span>🔒 Secure checkout</span><span>💳 Payments by <?= e($gatewayName) ?></span><span>⚡ Instant PDF download</span>
                 </div>
-                <p class="field-hint" style="text-align:center">You’ll enter your card on Polar’s secure payment page. Applicable sales tax/VAT is calculated by Polar based on your country.</p>
+                <p class="field-hint" style="text-align:center"><?= match ($gateway) {
+                    'paddle'  => 'Applicable sales tax/VAT is calculated by Paddle based on your country.',
+                    'gumroad' => 'You’ll pay on Gumroad’s secure page (it opens in a new tab). Applicable sales tax/VAT is calculated by Gumroad. Your download link is emailed to you and shown on your order page.',
+                    default   => 'You’ll enter your card on Polar’s secure payment page. Applicable sales tax/VAT is calculated by Polar based on your country.',
+                } ?></p>
             </div>
 
             <aside class="card summary">

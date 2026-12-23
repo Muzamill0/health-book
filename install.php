@@ -82,6 +82,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     polar_checkout_id VARCHAR(100) DEFAULT NULL,
                     polar_order_id VARCHAR(100) DEFAULT NULL,
                     polar_customer_id VARCHAR(100) DEFAULT NULL,
+                    gumroad_product_id VARCHAR(100) DEFAULT NULL,
+                    gumroad_sale_id VARCHAR(100) DEFAULT NULL,
+                    paddle_customer_id VARCHAR(100) DEFAULT NULL,
+                    paddle_transaction_id VARCHAR(100) DEFAULT NULL,
                     stripe_customer_id VARCHAR(100) DEFAULT NULL,
                     stripe_invoice_id VARCHAR(100) DEFAULT NULL,
                     invoice_number VARCHAR(100) DEFAULT NULL,
@@ -96,9 +100,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INDEX (stripe_invoice_id),
                     INDEX (polar_checkout_id),
                     INDEX (polar_order_id),
+                    INDEX (gumroad_sale_id),
+                    INDEX (paddle_transaction_id),
                     INDEX (referrer_id),
                     INDEX orders_referrer_paid (referrer_id, paid_at),
                     INDEX (status)
+                ) ENGINE=InnoDB;
+
+                CREATE TABLE IF NOT EXISTS gumroad_products (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    name_key CHAR(64) NOT NULL UNIQUE,
+                    name VARCHAR(255) NOT NULL,
+                    price_minor INT NOT NULL,
+                    currency VARCHAR(10) NOT NULL,
+                    gumroad_product_id VARCHAR(100) NOT NULL,
+                    short_url VARCHAR(255) NOT NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                 ) ENGINE=InnoDB;
 
                 CREATE TABLE IF NOT EXISTS polar_products (

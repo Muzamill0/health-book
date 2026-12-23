@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/polar.php';
+require_once __DIR__ . '/../includes/payments.php';
 require_admin();
 
 $show = $_GET['show'] ?? 'all';
@@ -15,22 +15,21 @@ $adminTitle = 'Webhook Log';
 require __DIR__ . '/_top.php';
 ?>
 <div class="panel">
-    <h2>Polar webhook</h2>
+    <h2>Payment webhooks</h2>
     <div class="form-row">
-        <label>Webhook URL — paste this in Polar → Settings → Webhooks → Add endpoint (format: Raw)</label>
+        <label>Webhook URL</label>
         <div class="copy-row"><input readonly value="<?= e($hookUrl) ?>"><button type="button" class="btn btn-sm btn-light" data-copy>Copy</button></div>
         <?php if (str_contains($hookUrl, 'localhost')): ?>
-            <small class="muted">This is your local address — Polar can’t reach it. For local testing use a tunnel (e.g. ngrok) URL; for live use your site’s URL (e.g. https://your-domain.com/webhook.php).</small>
+            <small class="muted">This is your local address — the gateways can’t reach it. For local testing use a tunnel (e.g. ngrok) URL; for live use your site’s URL (e.g. https://your-domain.com/webhook.php).</small>
         <?php endif; ?>
     </div>
-    <p style="margin:.4rem 0">
-        Events to select: <code>order.paid</code> <code>order.refunded</code>
-    </p>
-    <p style="margin:.4rem 0">
-        Secret (<code>POLAR_WEBHOOK_SECRET</code> in .env):
-        <?= POLAR_WEBHOOK_SECRET === '' ? '<span class="badge badge-failed">Not set — every webhook will be rejected</span>' : '<span class="badge badge-paid">Set</span>' ?>
-        &nbsp;·&nbsp; Last valid webhook: <strong><?= $last ? e(date('M j, Y H:i', strtotime($last))) : 'none yet' ?></strong>
-    </p>
+    <p style="margin:.4rem 0">Use this one URL for all three gateways — each request is recognised by its signature:</p>
+    <ul style="margin:.2rem 0 .6rem;padding-left:1.2rem;line-height:1.7">
+        <li><strong>Paddle</strong> → Developer tools → Notifications. Events <code>transaction.completed</code> <code>transaction.paid</code> <code>transaction.payment_failed</code> <code>transaction.past_due</code> <code>transaction.canceled</code>. Secret <code>PADDLE_WEBHOOK_SECRET</code>: <?= PADDLE_WEBHOOK_SECRET === '' ? '<span class="badge badge-failed">Not set</span>' : '<span class="badge badge-paid">Set</span>' ?></li>
+        <li><strong>Polar</strong> → Settings → Webhooks (format Raw). Events <code>order.paid</code> <code>order.refunded</code>. Secret <code>POLAR_WEBHOOK_SECRET</code>: <?= POLAR_WEBHOOK_SECRET === '' ? '<span class="badge badge-failed">Not set</span>' : '<span class="badge badge-paid">Set</span>' ?></li>
+        <li><strong>Gumroad</strong> → Settings → Advanced → Ping, with signing on. Secret <code>GUMROAD_PING_SECRET</code>: <?= GUMROAD_PING_SECRET === '' ? '<span class="badge badge-failed">Not set</span>' : '<span class="badge badge-paid">Set</span>' ?></li>
+    </ul>
+    <p style="margin:.4rem 0">Last valid webhook: <strong><?= $last ? e(date('M j, Y H:i', strtotime($last))) : 'none yet' ?></strong></p>
 </div>
 
 <div class="panel">
@@ -42,7 +41,7 @@ require __DIR__ . '/_top.php';
         </span>
     </div>
     <?php if (!$rows): ?>
-        <p class="muted"><?= $show === 'problems' ? 'No problems — all received webhooks were processed.' : 'No webhooks received yet. Once Polar sends one it will appear here.' ?></p>
+        <p class="muted"><?= $show === 'problems' ? 'No problems — all received webhooks were processed.' : 'No webhooks received yet. Once a gateway sends one it will appear here.' ?></p>
     <?php else: ?>
     <div class="table-wrap">
     <table>

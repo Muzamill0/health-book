@@ -29,7 +29,7 @@
         <div>
             <h4>Support</h4>
             <p><a href="mailto:<?= e(ts('contact_email')) ?>"><?= e(ts('contact_email')) ?></a></p>
-            <p class="payments">Secure payments by <strong>Polar</strong></p>
+            <p class="payments">Secure payments by <strong><?= e(['paddle' => 'Paddle', 'gumroad' => 'Gumroad'][setting('payment_gateway', 'polar')] ?? 'Polar') ?></strong></p>
         </div>
     </div>
     <div class="container footer__bottom">

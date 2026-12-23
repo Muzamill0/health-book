@@ -43,8 +43,9 @@ $nav = function (string $href, string $label, bool $active) {
             <?= $nav('referral-history.php', '📈 Referral History', $current === 'referral-history.php') ?>
             <?= $nav('partners.php', '👤 Partner Users', in_array($current, ['partners.php', 'partner-edit.php'], true)) ?>
             <?= $nav('subscribers.php', '✉️ Subscribers', $current === 'subscribers.php') ?>
-            <?= $nav('payments.php', '💳 Polar Payments', $current === 'payments.php') ?>
+            <?= $nav('payments.php', '💳 Payments', $current === 'payments.php') ?>
             <?= $nav('polar-products.php', '📦 Polar Products', $current === 'polar-products.php') ?>
+            <?= $nav('gumroad-products.php', '📦 Gumroad Products', $current === 'gumroad-products.php') ?>
             <?= $nav('webhooks.php', '📡 Webhook Log', $current === 'webhooks.php') ?>
             <div class="nav-label">Account</div>
             <?= $nav('account.php', '🔑 Change Password', $current === 'account.php') ?>

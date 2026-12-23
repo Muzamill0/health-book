@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/polar.php';
+require_once __DIR__ . '/includes/payments.php';
 
 $stmt = db()->prepare('SELECT * FROM orders WHERE order_no = ?');
 $stmt->execute([(string) ($_GET['order'] ?? '')]);
@@ -9,12 +9,25 @@ if (!$order || !hash_equals($order['access_token'], (string) ($_GET['t'] ?? ''))
 }
 
 $error = '';
-if ($order && $order['status'] !== 'paid' && $order['polar_checkout_id']) {
+if ($order && !in_array($order['status'], ['paid', 'refunded'], true)) {
     try {
-        // Always confirm with Polar; never trust the redirect alone. Shows 'processing' until Polar has settled the payment.
-        $order = polar_sync_order($order);
+        // Always confirm with the gateway; never trust the redirect alone. Shows 'processing' until the payment has settled.
+        $order = sync_order($order);
     } catch (Throwable $ex) {
         $error = 'We could not confirm your payment yet. Please refresh this page in a moment.';
+    }
+}
+
+// Gumroad does not send buyers back here: while a recent Gumroad order is unpaid, this page waits for the payment
+// (made in the other tab) and refreshes, with a link to reopen Gumroad's checkout.
+$gumroadPayUrl = null;
+if ($order && $order['payment_provider'] === 'gumroad' && $order['status'] === 'pending'
+    && strtotime($order['created_at']) > time() - 6 * 3600 && $order['gumroad_product_id']) {
+    $u = db()->prepare('SELECT short_url FROM gumroad_products WHERE gumroad_product_id = ?');
+    $u->execute([$order['gumroad_product_id']]);
+    if ($productUrl = $u->fetchColumn()) {
+        $gumroadPayUrl = gumroad_checkout_url($productUrl, $order['order_no']);
+        $order['status'] = 'waiting';
     }
 }
 
@@ -48,7 +61,7 @@ require __DIR__ . '/includes/header.php';
                 <div><strong>Amount:</strong> <?= e(setting('currency_symbol')) . number_format((float) $order['amount'], 2) ?> <?= e(strtoupper($order['currency'])) ?><?= (float) $order['tax_amount'] > 0 ? ' (incl. ' . e(setting('currency_symbol')) . number_format((float) $order['tax_amount'], 2) . ' tax)' : '' ?></div>
                 <div><strong>Email:</strong> <?= e($order['customer_email']) ?></div>
             </div>
-            <?php if ($order['polar_order_id']): ?>
+            <?php if ($order['polar_order_id'] || $order['paddle_transaction_id']): ?>
                 <div class="invoice-actions" style="margin:0 0 1.5rem">
                     <a class="btn btn-light" href="<?= e(url('invoice.php?order=' . urlencode($order['order_no']) . '&t=' . $order['access_token'])) ?>" target="_blank" rel="noopener">📄 Download invoice (PDF)</a>
                 </div>
@@ -107,6 +120,11 @@ require __DIR__ . '/includes/header.php';
             <h1>Payment processing…</h1>
             <p class="muted">Your payment is being confirmed. This page will refresh automatically.</p>
             <script>setTimeout(function () { location.reload(); }, 4000);</script>
+        <?php elseif ($order['status'] === 'waiting'): ?>
+            <h1>Waiting for your payment…</h1>
+            <p class="muted">Complete your payment on Gumroad (it opened in a new tab). This page updates automatically once it’s confirmed, and we’ll also email your download link to <strong><?= e($order['customer_email']) ?></strong>.</p>
+            <p><a class="btn" href="<?= e($gumroadPayUrl) ?>" target="_blank" rel="noopener">Open the payment page again</a></p>
+            <script>setTimeout(function () { location.reload(); }, 6000);</script>
         <?php elseif ($order['status'] === 'refunded'): ?>
             <h1>Order refunded</h1>
             <p class="muted">This order was refunded, so its downloads are no longer available. Questions? Contact <a href="mailto:<?= e(setting('contact_email')) ?>"><?= e(setting('contact_email')) ?></a>.</p>

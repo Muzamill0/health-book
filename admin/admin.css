@@ -58,7 +58,7 @@ td.actions form { margin: 0; }
 .form label { display: block; font-weight: 600; font-size: .88rem; margin-bottom: 6px; }
 .form label.inline, .switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
 input, textarea, select { width: 100%; font: inherit; padding: 9px 12px; border: 1px solid #d8d0c0; border-radius: 8px; background: #fff; }
-input[type=checkbox] { width: auto; }
+input[type=checkbox], input[type=radio] { width: auto; padding: 0; margin: 0; flex: none; }
 input[type=color] { width: 80px; height: 42px; padding: 3px; }
 input[type=file] { border-style: dashed; }
 textarea.code { font-family: ui-monospace, Menlo, monospace; font-size: .85rem; }
